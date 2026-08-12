@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cardio&#8203;Read &middot; AI ECG Interpretation Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bezel">
+
+  <!-- ============ HEADER / MONITOR CHROME ============ -->
+  <header class="chrome">
+    <div class="chrome-left">
+      <span class="dot" aria-hidden="true"></span>
+      <div class="brand">
+        <span class="brand-name">CardioRead</span>
+        <span class="brand-sub">AI-Assisted ECG Interpretation Console</span>
+      </div>
+    </div>
+    <div class="chrome-right">
+      <div class="clock-block">
+        <span class="clock-label">System Time</span>
+        <span id="clock" class="clock-value">--:--:--</span>
+      </div>
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot"></span> Awaiting input
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ DISCLAIMER STRIP ============ -->
+  <div class="disclaimer">
+    <strong>Decision-support prototype &mdash; not a diagnostic device.</strong>
+    All parameters and interpretations are generated for demonstration and academic purposes and must be verified by a qualified healthcare professional before any clinical use.
+  </div>
+
+  <main class="layout">
+
+    <!-- ============ LEFT: INPUT PANEL ============ -->
+    <section class="panel input-panel" aria-labelledby="inputHeading">
+      <h2 id="inputHeading" class="panel-title"><span class="panel-index">01</span> Signal Intake</h2>
+
+      <div class="field-group">
+        <label class="field-label" for="patientId">Patient / Record ID</label>
+        <input type="text" id="patientId" class="text-input" placeholder="e.g. PT-2026-0142" />
+      </div>
+
+      <div class="field-group two-col">
+        <div>
+          <label class="field-label" for="ageInput">Age</label>
+          <input type="number" id="ageInput" class="text-input" placeholder="45" min="0" max="130" />
+        </div>
+        <div>
+          <label class="field-label" for="leadInput">Lead</label>
+          <select id="leadInput" class="text-input">
+            <option>Lead II</option>
+            <option>Lead I</option>
+            <option>Lead III</option>
+            <option>aVR</option>
+            <option>aVL</option>
+            <option>aVF</option>
+            <option>V1</option>
+            <option>V2</option>
+            <option>V3</option>
+            <option>V4</option>
+            <option>V5</option>
+            <option>V6</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">ECG Source</label>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-describedby="dropHint">
+          <svg class="drop-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 9l5-5 5 5M12 4v13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <p class="drop-text">Drop a <strong>.csv</strong> signal file or a <strong>waveform image</strong> here</p>
+          <p class="drop-hint" id="dropHint">CSV: one voltage sample per row (optional header). Images: .png / .jpg for visual reference only.</p>
+          <button type="button" class="btn btn-ghost" id="browseBtn">Browse files</button>
+          <input type="file" id="fileInput" accept=".csv,.txt,image/*" hidden />
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="sampleRate">Sampling Rate (Hz)</label>
+        <input type="number" id="sampleRate" class="text-input" value="250" min="50" max="2000" />
+      </div>
+
+      <div class="field-group">
+        <button class="btn btn-sample" id="sampleBtn" type="button">Load a sample tracing instead</button>
+      </div>
+
+      <div class="field-group">
+        <button class="btn btn-primary" id="analyzeBtn" type="button" disabled>Analyze ECG</button>
+      </div>
+
+      <p class="micro-note">No file leaves this browser tab. All parsing and analysis below runs locally in JavaScript.</p>
+    </section>
+
+    <!-- ============ CENTER: MONITOR / WAVEFORM ============ -->
+    <section class="panel monitor-panel" aria-labelledby="monitorHeading">
+      <h2 id="monitorHeading" class="panel-title"><span class="panel-index">02</span> Waveform &amp; Vitals</h2>
+
+      <div class="vitals-row">
+        <div class="vital-card">
+          <span class="vital-label">Heart Rate</span>
+          <span class="vital-value" id="hrValue">&mdash;</span>
+          <span class="vital-unit">bpm</span>
+        </div>
+        <div class="vital-card">
+          <span class="vital-label">RR Interval</span>
+          <span class="vital-value" id="rrValue">&mdash;</span>
+          <span class="vital-unit">ms</span>
+        </div>
+        <div class="vital-card">
+          <span class="vital-label">HRV (SDNN)</span>
+          <span class="vital-value" id="hrvValue">&mdash;</span>
+          <span class="vital-unit">ms</span>
+        </div>
+        <div class="vital-card">
+          <span class="vital-label">Beats Detected</span>
+          <span class="vital-value" id="beatsValue">&mdash;</span>
+          <span class="vital-unit">count</span>
+        </div>
+      </div>
+
+      <div class="scope">
+        <div class="scope-meta">
+          <span id="scopeLead">Lead II</span>
+          <span>25 mm/s &middot; 10 mm/mV</span>
+          <span id="scopeTime">--:--:--</span>
+        </div>
+        <canvas id="ecgCanvas" height="260"></canvas>
+        <p class="scope-empty" id="scopeEmpty">Load a signal to render the tracing.</p>
+      </div>
+
+      <div id="abnormalityBlock" class="abnormality-block" hidden>
+        <h3 class="sub-title">Abnormality Flags</h3>
+        <ul class="flag-list" id="flagList"></ul>
+      </div>
+    </section>
+
+    <!-- ============ RIGHT: AI INTERPRETATION ============ -->
+    <section class="panel ai-panel" aria-labelledby="aiHeading">
+      <h2 id="aiHeading" class="panel-title"><span class="panel-index">03</span> AI-Generated Interpretation</h2>
+
+      <div id="aiEmpty" class="ai-empty">
+        <p>Run an analysis to generate a preliminary, plain-language interpretation here.</p>
+      </div>
+
+      <div id="aiResult" class="ai-result" hidden>
+        <div class="ai-summary-line" id="aiSummaryLine"></div>
+        <div class="ai-body" id="aiBody"></div>
+        <div class="ai-footer">
+          <span class="confidence-label">Model confidence</span>
+          <div class="confidence-bar"><div class="confidence-fill" id="confidenceFill"></div></div>
+          <span class="confidence-pct" id="confidencePct">&mdash;</span>
+        </div>
+      </div>
+
+      <div class="report-actions">
+        <button class="btn btn-primary btn-full" id="downloadBtn" disabled>Download Report</button>
+        <button class="btn btn-ghost btn-full" id="printBtn" disabled>Print / Save as PDF</button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footchrome">
+    <span>CardioRead &copy; 2026 &mdash; Academic prototype</span>
+    <span>Rule-based signal analysis + templated language model interpretation</span>
+  </footer>
+
+</div>
+
+<!-- Hidden printable report template, populated by script.js -->
+<div id="reportTemplate" class="report-template" hidden></div>
+
+<script src="script.js"></script>
+</body>
+</html>
